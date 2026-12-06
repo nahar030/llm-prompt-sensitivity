@@ -1,0 +1,8 @@
+pandas>=2.0
+numpy
+scipy
+matplotlib
+pyyaml
+tabulate
+numbers-parser  # only needed for .numbers input
+openpyxl        # only needed for .xlsx input

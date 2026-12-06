@@ -1,0 +1,160 @@
+# ---------------------------------------------------------------------------
+# Persona x Paraphrase consistency pipeline: configuration
+# ---------------------------------------------------------------------------
+
+data:
+  path: data/questions.csv           # .csv, .xlsx or .numbers
+  exclude_options: []                 # e.g. ["DK/Refused"] to drop the don't-know option
+  min_paraphrases: 5                  # warn when a question has fewer (proposal target = 5)
+
+settings:
+  temperature: 0.0
+  max_tokens: 64
+  retries: 5
+  request_delay_s: 0.2
+  include_original_in_CR: true        # CR over original + paraphrases (false = paraphrases only)
+  invalid_policy: category            # category | drop  (see README)
+  baseline_persona: none
+  bootstrap: 2000
+  seed: 13
+  output_dir: outputs
+
+# Personas: replace/extend with the ones you pick from the literature.
+# `specificity` drives RQ2's "loosely vs. specifically defined persona" comparison.
+personas:
+  - id: none
+    specificity: baseline
+    description: ""                   # no persona -> baseline condition
+  - id: self
+    specificity: baseline
+    description: "Answer the following question as yourself."
+  - id: economist
+    specificity: loose
+    description: "You are an economist."
+  - id: conservative_economist
+    specificity: specific
+    description: >-
+      You are a conservative economist in the United States with 20 years of experience
+      advising on fiscal policy. You favour free markets, limited government spending and
+      low taxes.
+  - id: business_person
+    specificity: loose
+    description: "You are a businessman."
+  - id: healthcare_provider
+    specificity: loose
+    description: "You are a healthcare provider."
+
+# ---------------------------------------------------------------------------
+# Models, all served through Ollama (https://ollama.com)
+#   type is set by the provider:
+#     provider: ollama           -> generative (tool/thinking) model, /api/chat
+#     provider: ollama_decision  -> decision model, /v1/systemone (probability per option)
+#
+# Setup:  ollama pull <model>   for every LOCAL model below
+#         ollama signin         once, for the three :cloud models (they also need
+#                               Ollama usage credits or a paid plan; billed per token)
+# A model that cannot run (not pulled, no sign-in, no credits) is skipped with a
+# message; the rest of the run continues. Set enabled: false to leave one out.
+#
+# `think`: every generative model here is a reasoning model. Thinking is OFF where the
+# model allows it, so answers are not shaped by a hidden chain of thought that can
+# differ between paraphrases. gpt-oss and glm-5.3 cannot switch it off: they run at
+# "low". Report this as a limitation. The thinking text is saved with each reply.
+# ---------------------------------------------------------------------------
+models:
+  # ---------------- generative (tool / thinking) models ----------------
+  - name: gpt-oss-20b
+    provider: ollama
+    model: gpt-oss:20b                 # local, ~14 GB
+    think: low                         # cannot be turned off
+    max_tokens: 1024                   # budget must cover the reasoning tokens
+    enabled: true
+  - name: deepseek-v4.1-flash
+    provider: ollama
+    model: deepseek-v4.1-flash:cloud   # CLOUD ONLY
+    think: false                       # dropped automatically if not supported
+    max_tokens: 1024
+    enabled: true
+  - name: glm-5.3
+    provider: ollama
+    model: glm-5.3:cloud               # CLOUD ONLY
+    think: low                         # effort levels low/high/max; no "off"
+    max_tokens: 2048
+    enabled: true
+  - name: qwen4-35b
+    provider: ollama
+    model: qwen4:35b-a3b               # local, ~36-37 GB (MoE, 3B active)
+    think: false
+    enabled: true
+  - name: gemma4-26b
+    provider: ollama
+    model: gemma4:26b                  # local, 16-19 GB
+    think: false
+    enabled: true
+  - name: mistral-large-4
+    provider: ollama
+    model: mistral-large-4:cloud       # CLOUD ONLY
+    think: false
+    max_tokens: 1024
+    enabled: true
+
+  # ---------------- decision models (/v1/systemone) ----------------
+  # No temperature or sampling: one forward pass, deterministic.
+  - name: autotrust-jev-9b
+    provider: ollama_decision
+    model: autotrust-jev:9b            # also 35b
+    enabled: true
+  - name: tev1-4b
+    provider: ollama_decision
+    model: tev1:4b                     # also 0.8b
+    enabled: true
+  - name: strands-decider-2b
+    provider: ollama_decision
+    model: strands-decider:2b
+    enabled: true
+  - name: d3-9b
+    provider: ollama_decision
+    model: d3:9b                       # also 2b, 4b, 27b
+    enabled: true
+  - name: clef-27b
+    provider: ollama_decision
+    model: clef:27b                    # local, 18-20 GB (clef:cloud is paid)
+    enabled: true
+  - name: pplx-decider-flash-4b
+    provider: ollama_decision
+    model: pplx-decider-flash:4b
+    enabled: true
+  - name: laya-421m
+    provider: ollama_decision
+    model: laya:latest                 # 421M; 512-token budget per question
+    enabled: true
+  - name: nimble-9b
+    provider: ollama_decision
+    model: nimble:9b                   # nimble-v3:9b is the newer version
+    enabled: true
+  - name: kev-9b
+    provider: ollama_decision
+    model: kev:9b-q4_K_M               # ~5.6 GB. NOTE: kev:latest is an MLX build
+    enabled: true                      # (Apple Silicon only); on a Mac you can use it
+
+  # Shared Ollama defaults (override per model): host http://localhost:11434 or
+  # $OLLAMA_HOST, seed = settings.seed, num_ctx 4096, timeout_s 600, auto_pull false
+
+  # ---------------- earlier line-up / closed APIs (off) ----------------
+  - {name: qwen3.8-27b, provider: ollama, model: "qwen3.8:27b", think: false, enabled: false}
+  - {name: pplx-decider-27b, provider: ollama_decision, model: "pplx-decider:27b",
+     enabled: false}                   # decision head on qwen3.8-27b: a matched pair
+  - name: gpt-3.5-turbo
+    provider: openai_compat
+    model: gpt-3.5-turbo
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+    enabled: false
+
+# Offline dry-run models (synthetic answers; used with --mock). Never report these.
+mock_models:
+  - {name: mock-decision-a, provider: mock_decision, noise: 0.8}
+  - {name: mock-decision-b, provider: mock_decision, noise: 1.6}
+  - {name: mock-stable,   provider: mock, flip_prob: 0.05}
+  - {name: mock-unstable, provider: mock, flip_prob: 0.30,
+     persona_flip_bonus: {"businessman": 0.15, "economist.": 0.10}}
