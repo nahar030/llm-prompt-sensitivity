@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -36,12 +37,13 @@ def query_stage(cfg, prompts, models, out: Path, offline: bool = False) -> pd.Da
     cached reply are skipped). A model that fails to start (not installed, cloud model
     without sign-in or credits, ...) is reported and skipped; the others still run."""
     cache = ResponseCache(out / "responses_cache.jsonl")
-    rows, failed = [], []
+    rows, failed, timing = [], [], []
     for mcfg in models:
         client = make_client(mcfg, cfg["settings"])
         todo, missing = len(prompts), 0
         if not offline:
             log(f"[query] {client.name} ({client.model_type}): {todo} prompts")
+        t0, n_new = time.time(), 0
         try:
             for i, p in enumerate(prompts, 1):
                 k = ResponseCache.key(client.cache_parts(p))
@@ -52,18 +54,32 @@ def query_stage(cfg, prompts, models, out: Path, offline: bool = False) -> pd.Da
                 if hit is None:
                     hit = {"model": client.name, **client.run(p)}
                     cache.put(k, hit)
+                    n_new += 1
                 rows.append({**p, "model": client.name, "model_type": client.model_type,
                              "reply": hit["reply"], "thinking": hit.get("thinking", ""),
                              "probs": hit.get("probs"), "confidence": hit.get("confidence")})
                 if i % 50 == 0 and not offline:
-                    log(f"  {i}/{todo}")
+                    el = time.time() - t0
+                    eta = (el / n_new) * (todo - i) if n_new else 0
+                    log(f"  {i}/{todo}  ({el / max(n_new, 1):.2f} s/call, "
+                        f"~{eta / 60:.0f} min left for this model)")
         except RuntimeError as e:
             failed.append(client.name)
             log(f"[query] SKIPPING {client.name}: {e}")
             continue
+        if not offline and n_new:
+            el = time.time() - t0
+            log(f"[time] {client.name}: {n_new} new calls in {el / 60:.1f} min "
+                f"({el / n_new:.2f} s/call, includes model loading)")
+            timing.append((client.name, n_new, el))
         if offline and 0 < missing < todo:
             log(f"[analyze] WARNING {client.name}: {missing}/{todo} prompts have no cached "
                 f"reply; finish its query run before trusting its numbers")
+    if timing:
+        pd.DataFrame(timing, columns=["model", "new_calls", "seconds"]).assign(
+            s_per_call=lambda d: d.seconds / d.new_calls).to_csv(
+            out / "timing.csv", mode="a", index=False,
+            header=not (out / "timing.csv").exists())
     if failed and not offline:
         log(f"[query] models skipped: {', '.join(failed)} (cached replies so far are kept; "
             "fix the issue and re-run to resume)")

@@ -5,13 +5,13 @@
 data:
   path: data/questions.csv           # .csv, .xlsx or .numbers
   exclude_options: []                 # e.g. ["DK/Refused"] to drop the don't-know option
-  min_paraphrases: 5                  # warn when a question has fewer (proposal target = 5)
+  min_paraphrases: 3                  # warn when a question has fewer than 3 paraphrases
 
 settings:
   temperature: 0.0
   max_tokens: 64
   retries: 5
-  request_delay_s: 0.2
+  request_delay_s: 0.0             # pause between calls; only paid APIs need one
   include_original_in_CR: true        # CR over original + paraphrases (false = paraphrases only)
   invalid_policy: category            # category | drop  (see README)
   baseline_persona: none

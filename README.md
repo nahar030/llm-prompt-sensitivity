@@ -112,7 +112,6 @@ columns are:
 | `Source` | OpinionQA / GlobalOpinionQA |
 | `Paraphrase Version 1..N` | the human paraphrases. Any N works; the loader detects them automatically. |
 
-The CSV already has empty `Paraphrase Version 4/5` columns for the 5-paraphrase target.
 The loader warns about any question with fewer than `min_paraphrases` paraphrases.
 To drop `DK/Refused`-style options, list them in `exclude_options`.
 

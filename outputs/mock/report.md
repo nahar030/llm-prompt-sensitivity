@@ -9,11 +9,6 @@
 
 > With only 3 questions, CIs are wide and kappa is unstable; treat results as a pilot.
 
-### Data warnings
-- Q001: only 3 paraphrase(s) (target 5)
-- Q002: only 3 paraphrase(s) (target 5)
-- Q003: only 3 paraphrase(s) (target 5)
-
 ## RQ1 - Consistency per model and persona
 | model           | model_type   | persona                |   n_questions |   CR_mean |   CR_ci_low |   CR_ci_high |   strict_rate |   PA_within |   kappa_cohen |   kappa_bp |   kappa_fleiss |     JSD |   invalid_rate |
 |:----------------|:-------------|:-----------------------|--------------:|----------:|------------:|-------------:|--------------:|------------:|--------------:|-----------:|---------------:|--------:|---------------:|
