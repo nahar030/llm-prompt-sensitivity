@@ -42,8 +42,11 @@ def query_stage(cfg, prompts, models, out: Path, offline: bool = False) -> pd.Da
         client = make_client(mcfg, cfg["settings"])
         todo, missing = len(prompts), 0
         if not offline:
-            log(f"[query] {client.name} ({client.model_type}): {todo} prompts")
-        t0, n_new = time.time(), 0
+            done_already = sum(cache.get(ResponseCache.key(client.cache_parts(p))) is not None
+                               for p in prompts)
+            log(f"[query] {client.name} ({client.model_type}): {todo} prompts, "
+                f"{done_already} already saved, {todo - done_already} to go")
+        t0, n_new, n_unsaved = time.time(), 0, 0
         try:
             for i, p in enumerate(prompts, 1):
                 k = ResponseCache.key(client.cache_parts(p))
@@ -52,13 +55,24 @@ def query_stage(cfg, prompts, models, out: Path, offline: bool = False) -> pd.Da
                     missing += 1
                     continue
                 if hit is None:
+                    if n_new == 0:
+                        log(f"[query] {client.name}: loading model and sending first "
+                            "prompt (a large model can take a minute or two to load)...")
                     hit = {"model": client.name, **client.run(p)}
-                    cache.put(k, hit)
+                    if n_new == 0:
+                        log(f"[query] {client.name}: first answer received after "
+                            f"{time.time() - t0:.0f} s")
+                    # an empty or cut-off reply is NOT saved, so a later run asks again
+                    # (e.g. after raising max_tokens); it still counts as invalid now
+                    if hit.get("truncated") or not str(hit.get("reply", "")).strip():
+                        n_unsaved += 1
+                    else:
+                        cache.put(k, hit)
                     n_new += 1
                 rows.append({**p, "model": client.name, "model_type": client.model_type,
                              "reply": hit["reply"], "thinking": hit.get("thinking", ""),
                              "probs": hit.get("probs"), "confidence": hit.get("confidence")})
-                if i % 50 == 0 and not offline:
+                if (i % 10 == 0 or i == todo) and not offline:
                     el = time.time() - t0
                     eta = (el / n_new) * (todo - i) if n_new else 0
                     log(f"  {i}/{todo}  ({el / max(n_new, 1):.2f} s/call, "
@@ -67,6 +81,17 @@ def query_stage(cfg, prompts, models, out: Path, offline: bool = False) -> pd.Da
             failed.append(client.name)
             log(f"[query] SKIPPING {client.name}: {e}")
             continue
+        finally:
+            # free GPU memory before the next model loads
+            if not offline and hasattr(client, "unload"):
+                ok = client.unload()
+                if not ok:
+                    log(f"[query] note: could not unload {client.name}; Ollama will "
+                        "free it when the next model needs the memory")
+        if not offline and n_unsaved:
+            log(f"[query] WARNING {client.name}: {n_unsaved}/{n_new} replies were empty or "
+                "cut off by the token limit and were not saved; they will be asked again "
+                "on the next run. Usually the model is reasoning: see check_thinking.py.")
         if not offline and n_new:
             el = time.time() - t0
             log(f"[time] {client.name}: {n_new} new calls in {el / 60:.1f} min "

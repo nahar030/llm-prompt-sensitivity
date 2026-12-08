@@ -23,7 +23,7 @@ python run_pipeline.py --mock             # offline dry run with synthetic model
 
 ## Real runs: generative vs. decision models (Ollama)
 
-All 15 models are served through Ollama and run locally; the largest (`qwen4`, 36–37 GB) needs a 40 GB GPU. (The cloud-only DeepSeek-V4.1-Flash, GLM-5.3 and Mistral Large 4 are kept in the config, disabled.) There are two kinds:
+All models are served through Ollama and run locally; every model fits a single 40 GB GPU (the largest, Nemotron, is 19–25 GB). (The cloud-only DeepSeek-V4.1-Flash, GLM-5.3 and Mistral Large 4 are kept in the config, disabled.) There are two kinds:
 
 * **Generative (tool/thinking) models** answer in text through `/api/chat`. The reply is
   matched to an option.
@@ -35,26 +35,28 @@ All 15 models are served through Ollama and run locally; the largest (`qwen4`, 3
 | config name | Ollama tag | type | where | notes |
 |---|---|---|---|---|
 | `gpt-oss-20b` | `gpt-oss:20b` | generative | local, ~14 GB | thinking can't be turned off, runs at `low` |
-| `deepseek-r1-32b` | `deepseek-r1:32b` | generative | local, 20 GB | Qwen-based distill of DeepSeek-R1 |
+| `qwen3.8-27b` | `qwen3.8:27b` | generative | local, 18 GB | same base model as the decision model `clef:27b` |
 | `glm-4.7-flash` | `glm-4.7-flash:q4_K_M` | generative | local, 19 GB | 30B MoE, ~3B active |
-| `qwen4-35b` | `qwen4:35b-a3b` | generative | local, ~36–37 GB | |
 | `gemma4-26b` | `gemma4:26b` | generative | local, 16–19 GB | |
 | `magistral-24b` | `magistral:24b` | generative | local, 14 GB | Mistral AI reasoning model |
-| `autotrust-jev-9b` | `autotrust-jev:9b` | decision | local | also 35b |
+| `nemotron-3.5-lightning-30b` | `nemotron-3.5-lightning:30b` | generative | local, 19–25 GB | NVIDIA, 30B MoE (3B active) |
+| `granite4.2-30b` | `granite4.2:30b` | generative | local, 18 GB | IBM, dense |
+| `muse-glimmer-30b` | `muse-glimmer:30b` | generative | local, 18 GB | Meta; thinking can't be fully turned off, runs at `low` |
+| `autotrust-jev-9b` | `autotrust-jev:9b` | decision | **Mac only (MLX)** | disabled on the A100 |
 | `tev1-4b` | `tev1:4b` | decision | local | also 0.8b |
-| `strands-decider-2b` | `strands-decider:2b` | decision | local | |
+| `strands-decider-2b` | `strands-decider:2b` | decision | **Mac only (MLX)** | disabled on the A100 |
 | `d3-9b` | `d3:9b` | decision | local | also 2b / 4b / 27b |
 | `clef-27b` | `clef:27b` | decision | local, 18–20 GB | `clef:cloud` is paid |
-| `pplx-decider-flash-4b` | `pplx-decider-flash:4b` | decision | local | built on Qwen3.5-4B |
-| `laya-421m` | `laya:latest` | decision | local, <1 GB | 512-token budget per question |
+| `pplx-decider-flash-4b` | `pplx-decider-flash:4b` | decision | **Mac only (MLX)** | disabled on the A100 |
+| `laya-421m` | `laya:421m-english-bf16` | decision | local, <1 GB | 512-token budget per question |
 | `nimble-9b` | `nimble:9b` | decision | local | `nimble-v3:9b` is newer |
 | `kev-9b` | `kev:9b-q4_K_M` | decision | local, ~5.6 GB | `kev:latest` is an MLX build (Apple Silicon only) |
 
 ```bash
 # local models
-for m in gpt-oss:20b deepseek-r1:32b glm-4.7-flash:q4_K_M qwen4:35b-a3b gemma4:26b \
-         magistral:24b autotrust-jev:9b tev1:4b \
-         strands-decider:2b d3:9b clef:27b pplx-decider-flash:4b laya nimble:9b kev:9b-q4_K_M
+for m in gpt-oss:20b qwen3.8:27b glm-4.7-flash:q4_K_M gemma4:26b magistral:24b \
+         nemotron-3.5-lightning:30b granite4.2:30b muse-glimmer:30b \
+         tev1:4b d3:9b clef:27b laya:421m-english-bf16 nimble:9b kev:9b-q4_K_M
 do ollama pull $m; done
 
 
@@ -69,15 +71,15 @@ cards mention Apple Silicon too, so test those three on the GPU machine first.
 
 **Fairness notes for the write-up**
 * **Thinking.** Generative models run with thinking off where possible.
-  `gpt-oss` can't turn it off, so it runs at `low`.
+  `gpt-oss` and `muse-glimmer` can't turn it off fully, so they run at `low`.
 * **Prompt framing.** Chat models get the persona plus answer rules in the system prompt.
   Decision models get the persona plus a one-line framing in `state`. The question
   wording and option order are identical for both (see `src/prompts.py`).
 * **Determinism.** Decision models are deterministic (a single forward pass). Chat models
   use temperature 0 plus a fixed seed.
-* **Matched pair (optional).** `pplx-decider:27b` is fine-tuned from `qwen3.8:27b`. Both
-  are in the config, disabled. Enabling them compares the decision head with the
-  generative model on the same base model.
+* **Matched pair.** `clef:27b` (decision) is built on Qwen3.8-27B, and `qwen3.8:27b`
+  (generative) is in the line-up, so the two compare the same base model in decision vs.
+  generative mode. DeepSeek-R1 was dropped because it reasons even with thinking off.
 
 **What's computed for RQ3 (decision vs. generative)**
 * Every RQ1/RQ2 metric is computed on each model's top answer, so both types are
@@ -88,6 +90,16 @@ cards mention Apple Silicon too, so test those three on the GPU machine first.
 * `rq3_model_types.csv` gives mean CR per type × persona, with CIs over models.
   `rq3_model_type_test.csv` gives a Mann–Whitney test on per-model CR.
   `fig_model_types.png` plots both.
+
+**Empty or cut-off replies.** If a model runs out of tokens before answering (usually
+because it is reasoning), the reply is not saved, and the next run asks again. To remove
+empty replies saved by older versions of the pipeline: `python clean_cache.py --dry-run`,
+then `python clean_cache.py` (a backup is made first).
+
+**GPU memory between models.** Models run one at a time, and the pipeline tells Ollama
+to unload each one as soon as it finishes, so the next model starts with a free GPU. For
+extra safety on a 40 GB card, you can also start the server with
+`OLLAMA_MAX_LOADED_MODELS=1 ollama serve`, which never keeps more than one model loaded.
 
 **Checking that thinking is really off.** After a query run (the pilot is enough), run:
 

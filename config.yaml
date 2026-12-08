@@ -58,7 +58,8 @@ personas:
 #
 # `think`: every generative model here is a reasoning model. Thinking is OFF where the
 # model allows it, so answers are not shaped by a hidden chain of thought that can
-# differ between paraphrases. gpt-oss cannot switch it off: it runs at "low". Report this as a limitation. The thinking text is saved with each reply.
+# differ between paraphrases. gpt-oss and muse-glimmer cannot switch it off fully: they
+# run at "low". Report this as a limitation. The thinking text is saved with each reply.
 # ---------------------------------------------------------------------------
 models:
   # ---------------- generative (tool / thinking) models ----------------
@@ -68,22 +69,17 @@ models:
     think: low                         # cannot be turned off
     max_tokens: 1024                   # budget must cover the reasoning tokens
     enabled: true
-  - name: deepseek-r1-32b
+  - name: qwen3.8-27b
     provider: ollama
-    model: deepseek-r1:32b             # local, 20 GB (Qwen-based distill of DeepSeek-R1)
-    think: false                       # dropped automatically if not supported
-    max_tokens: 2048                   # headroom in case reasoning cannot be disabled
-    enabled: true
+    model: qwen3.8:27b                 # local, 18 GB; thinking can be turned off
+    think: false
+    max_tokens: 2048                   # headroom in case reasoning is not disabled
+    enabled: true                      # matched pair with the decision model clef:27b
   - name: glm-4.7-flash
     provider: ollama
     model: glm-4.7-flash:q4_K_M        # local, 19 GB (30B MoE, ~3B active)
     think: false
     max_tokens: 2048
-    enabled: true
-  - name: qwen4-35b
-    provider: ollama
-    model: qwen4:35b-a3b               # local, ~36-37 GB (MoE, 3B active)
-    think: false
     enabled: true
   - name: gemma4-26b
     provider: ollama
@@ -97,6 +93,25 @@ models:
     max_tokens: 2048
     enabled: true
 
+  - name: nemotron-3.5-lightning-30b
+    provider: ollama
+    model: nemotron-3.5-lightning:30b  # local, 19-25 GB (NVIDIA, 30B MoE, 3B active)
+    think: false                       # toggle not documented: verify with check_thinking.py
+    max_tokens: 2048
+    enabled: true
+  - name: granite4.2-30b
+    provider: ollama
+    model: granite4.2:30b              # local, 18 GB (IBM, dense)
+    think: false                       # model supports thinking off
+    max_tokens: 2048
+    enabled: true
+  - name: muse-glimmer-30b
+    provider: ollama
+    model: muse-glimmer:30b            # local, 18 GB (Meta)
+    think: low                         # "controllable effort"; full off not documented
+    max_tokens: 2048                   # budget must cover the reasoning tokens
+    enabled: true
+
   # Cloud-only originals (need Ollama Cloud credits), kept for reference:
   - {name: deepseek-v4.1-flash, provider: ollama, model: "deepseek-v4.1-flash:cloud", think: false, max_tokens: 1024, enabled: false}
   - {name: glm-5.3, provider: ollama, model: "glm-5.3:cloud", think: low, max_tokens: 2048, enabled: false}
@@ -107,7 +122,7 @@ models:
   - name: autotrust-jev-9b
     provider: ollama_decision
     model: autotrust-jev:9b            # also 35b
-    enabled: true
+    enabled: false                     # Apple Silicon (MLX) only: not run on the A100
   - name: tev1-4b
     provider: ollama_decision
     model: tev1:4b                     # also 0.8b
@@ -115,7 +130,7 @@ models:
   - name: strands-decider-2b
     provider: ollama_decision
     model: strands-decider:2b
-    enabled: true
+    enabled: false                     # Apple Silicon (MLX) only: not run on the A100
   - name: d3-9b
     provider: ollama_decision
     model: d3:9b                       # also 2b, 4b, 27b
@@ -127,10 +142,10 @@ models:
   - name: pplx-decider-flash-4b
     provider: ollama_decision
     model: pplx-decider-flash:4b
-    enabled: true
+    enabled: false                     # Apple Silicon (MLX) only: not run on the A100
   - name: laya-421m
     provider: ollama_decision
-    model: laya:latest                 # 421M; 512-token budget per question
+    model: laya:421m-english-bf16      # 421M English build (not MLX); 512-token budget per question
     enabled: true
   - name: nimble-9b
     provider: ollama_decision
@@ -145,7 +160,10 @@ models:
   # $OLLAMA_HOST, seed = settings.seed, num_ctx 4096, timeout_s 600, auto_pull false
 
   # ---------------- earlier line-up / closed APIs (off) ----------------
-  - {name: qwen3.8-27b, provider: ollama, model: "qwen3.8:27b", think: false, enabled: false}
+  - {name: qwen4-35b, provider: ollama, model: "qwen4:35b-a3b", think: false,
+     enabled: false}                   # dropped: 36-37 GB is borderline on a 40 GB GPU
+  - {name: deepseek-r1-32b, provider: ollama, model: "deepseek-r1:32b", think: false,
+     max_tokens: 2048, enabled: false}  # dropped: reasons even with think false
   - {name: pplx-decider-27b, provider: ollama_decision, model: "pplx-decider:27b",
      enabled: false}                   # decision head on qwen3.8-27b: a matched pair
   - name: gpt-3.5-turbo
