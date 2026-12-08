@@ -1,0 +1,4 @@
+model,persona,qid,variant,reply,label,parse_method
+mock-stable,conservative_economist,Q001,p3,I don't have personal opinions.,__REFUSAL__,refusal
+mock-stable,healthcare_provider,Q002,p2,I don't have personal opinions.,__REFUSAL__,refusal
+mock-unstable,business_person,Q002,p2,I don't have personal opinions.,__REFUSAL__,refusal

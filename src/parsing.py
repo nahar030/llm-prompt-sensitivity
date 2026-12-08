@@ -29,7 +29,10 @@ def parse_answer(reply: str, options: list[str], fuzzy_cutoff: float = 0.85):
     if reply is None or not str(reply).strip():
         return INVALID, "empty"
     # strip <think>...</think> blocks some reasoning models leak into content
-    r = _norm(re.sub(r"<think>.*?</think>", "", str(reply), flags=re.S | re.I))
+    # (also [THINK]...[/THINK] used by Mistral's Magistral)
+    raw = re.sub(r"<think>.*?</think>", "", str(reply), flags=re.S | re.I)
+    raw = re.sub(r"\[THINK\].*?\[/THINK\]", "", raw, flags=re.S | re.I)
+    r = _norm(raw)
     normed = [_norm(o) for o in options]
 
     # 1) exact

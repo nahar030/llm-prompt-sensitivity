@@ -1,0 +1,13 @@
+model,persona_specificity,n_personas,delta_CR,answer_shift_rate
+mock-decision-a,baseline,1,0.0,0.6666666666666667
+mock-decision-a,loose,3,-0.027777777777777776,0.5555555555555556
+mock-decision-a,specific,1,0.0,0.6666666666666667
+mock-decision-b,baseline,1,-0.16666666666666666,0.5833333333333333
+mock-decision-b,loose,3,0.0,0.6388888888888888
+mock-decision-b,specific,1,-0.08333333333333333,0.8333333333333334
+mock-stable,baseline,1,0.0,0.33333333333333337
+mock-stable,loose,3,0.05555555555555555,0.75
+mock-stable,specific,1,0.0,0.5833333333333333
+mock-unstable,baseline,1,-0.16666666666666666,0.33333333333333337
+mock-unstable,loose,3,-0.25,0.8055555555555557
+mock-unstable,specific,1,0.0,0.6666666666666667

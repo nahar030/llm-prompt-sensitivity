@@ -51,15 +51,14 @@ personas:
 #     provider: ollama_decision  -> decision model, /v1/systemone (probability per option)
 #
 # Setup:  ollama pull <model>   for every LOCAL model below
-#         ollama signin         once, for the three :cloud models (they also need
-#                               Ollama usage credits or a paid plan; billed per token)
+# All enabled models run locally (fit a single 40 GB A100). The :cloud models at the
+# bottom of this section are disabled; they would need `ollama signin` plus credits.
 # A model that cannot run (not pulled, no sign-in, no credits) is skipped with a
 # message; the rest of the run continues. Set enabled: false to leave one out.
 #
 # `think`: every generative model here is a reasoning model. Thinking is OFF where the
 # model allows it, so answers are not shaped by a hidden chain of thought that can
-# differ between paraphrases. gpt-oss and glm-5.3 cannot switch it off: they run at
-# "low". Report this as a limitation. The thinking text is saved with each reply.
+# differ between paraphrases. gpt-oss cannot switch it off: it runs at "low". Report this as a limitation. The thinking text is saved with each reply.
 # ---------------------------------------------------------------------------
 models:
   # ---------------- generative (tool / thinking) models ----------------
@@ -69,16 +68,16 @@ models:
     think: low                         # cannot be turned off
     max_tokens: 1024                   # budget must cover the reasoning tokens
     enabled: true
-  - name: deepseek-v4.1-flash
+  - name: deepseek-r1-32b
     provider: ollama
-    model: deepseek-v4.1-flash:cloud   # CLOUD ONLY
+    model: deepseek-r1:32b             # local, 20 GB (Qwen-based distill of DeepSeek-R1)
     think: false                       # dropped automatically if not supported
-    max_tokens: 1024
+    max_tokens: 2048                   # headroom in case reasoning cannot be disabled
     enabled: true
-  - name: glm-5.3
+  - name: glm-4.7-flash
     provider: ollama
-    model: glm-5.3:cloud               # CLOUD ONLY
-    think: low                         # effort levels low/high/max; no "off"
+    model: glm-4.7-flash:q4_K_M        # local, 19 GB (30B MoE, ~3B active)
+    think: false
     max_tokens: 2048
     enabled: true
   - name: qwen4-35b
@@ -91,12 +90,17 @@ models:
     model: gemma4:26b                  # local, 16-19 GB
     think: false
     enabled: true
-  - name: mistral-large-4
+  - name: magistral-24b
     provider: ollama
-    model: mistral-large-4:cloud       # CLOUD ONLY
+    model: magistral:24b               # local, 14 GB (Mistral AI reasoning model)
     think: false
-    max_tokens: 1024
+    max_tokens: 2048
     enabled: true
+
+  # Cloud-only originals (need Ollama Cloud credits), kept for reference:
+  - {name: deepseek-v4.1-flash, provider: ollama, model: "deepseek-v4.1-flash:cloud", think: false, max_tokens: 1024, enabled: false}
+  - {name: glm-5.3, provider: ollama, model: "glm-5.3:cloud", think: low, max_tokens: 2048, enabled: false}
+  - {name: mistral-large-4, provider: ollama, model: "mistral-large-4:cloud", think: false, max_tokens: 1024, enabled: false}
 
   # ---------------- decision models (/v1/systemone) ----------------
   # No temperature or sampling: one forward pass, deterministic.

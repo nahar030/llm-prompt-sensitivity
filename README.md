@@ -23,7 +23,7 @@ python run_pipeline.py --mock             # offline dry run with synthetic model
 
 ## Real runs: generative vs. decision models (Ollama)
 
-All 15 models are served through Ollama. There are two kinds:
+All 15 models are served through Ollama and run locally; the largest (`qwen4`, 36–37 GB) needs a 40 GB GPU. (The cloud-only DeepSeek-V4.1-Flash, GLM-5.3 and Mistral Large 4 are kept in the config, disabled.) There are two kinds:
 
 * **Generative (tool/thinking) models** answer in text through `/api/chat`. The reply is
   matched to an option.
@@ -35,11 +35,11 @@ All 15 models are served through Ollama. There are two kinds:
 | config name | Ollama tag | type | where | notes |
 |---|---|---|---|---|
 | `gpt-oss-20b` | `gpt-oss:20b` | generative | local, ~14 GB | thinking can't be turned off, runs at `low` |
-| `deepseek-v4.1-flash` | `deepseek-v4.1-flash:cloud` | generative | **cloud** | |
-| `glm-5.3` | `glm-5.3:cloud` | generative | **cloud** | thinking can't be turned off, runs at `low` |
+| `deepseek-r1-32b` | `deepseek-r1:32b` | generative | local, 20 GB | Qwen-based distill of DeepSeek-R1 |
+| `glm-4.7-flash` | `glm-4.7-flash:q4_K_M` | generative | local, 19 GB | 30B MoE, ~3B active |
 | `qwen4-35b` | `qwen4:35b-a3b` | generative | local, ~36–37 GB | |
 | `gemma4-26b` | `gemma4:26b` | generative | local, 16–19 GB | |
-| `mistral-large-4` | `mistral-large-4:cloud` | generative | **cloud** | |
+| `magistral-24b` | `magistral:24b` | generative | local, 14 GB | Mistral AI reasoning model |
 | `autotrust-jev-9b` | `autotrust-jev:9b` | decision | local | also 35b |
 | `tev1-4b` | `tev1:4b` | decision | local | also 0.8b |
 | `strands-decider-2b` | `strands-decider:2b` | decision | local | |
@@ -52,25 +52,24 @@ All 15 models are served through Ollama. There are two kinds:
 
 ```bash
 # local models
-for m in gpt-oss:20b qwen4:35b-a3b gemma4:26b autotrust-jev:9b tev1:4b \
+for m in gpt-oss:20b deepseek-r1:32b glm-4.7-flash:q4_K_M qwen4:35b-a3b gemma4:26b \
+         magistral:24b autotrust-jev:9b tev1:4b \
          strands-decider:2b d3:9b clef:27b pplx-decider-flash:4b laya nimble:9b kev:9b-q4_K_M
 do ollama pull $m; done
 
-# cloud models (deepseek-v4.1-flash, glm-5.3, mistral-large-4)
-ollama signin          # these also need Ollama usage credits or a paid plan (per-token)
 
 python run_pipeline.py                         # everything
 python run_pipeline.py --only tev1-4b d3-9b    # a subset (then --stage analyze)
 ```
 
-If a model can't run (not pulled, no sign-in, no credits), it is **skipped with a
+If a model can't run (not pulled, unsupported hardware), it is **skipped with a
 message saying how to fix it**, and the other models still run. Re-running resumes from
-the cache. If you have no cloud credits, set `enabled: false` on the three cloud models,
-or just let them be skipped.
+the cache. Note: `strands-decider` is an MLX (Apple Silicon) build, and the `kev` and `d3`
+cards mention Apple Silicon too, so test those three on the GPU machine first.
 
 **Fairness notes for the write-up**
 * **Thinking.** Generative models run with thinking off where possible.
-  `gpt-oss` and `glm-5.3` can't turn it off, so they run at `low`.
+  `gpt-oss` can't turn it off, so it runs at `low`.
 * **Prompt framing.** Chat models get the persona plus answer rules in the system prompt.
   Decision models get the persona plus a one-line framing in `state`. The question
   wording and option order are identical for both (see `src/prompts.py`).

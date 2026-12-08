@@ -50,6 +50,7 @@ def test_parsing():
     assert parse_answer("Answer: **Very bad**", OPTS)[0] == "Very bad"
     assert parse_answer("I would say it is somewhat bad overall", OPTS)[0] == "Somewhat bad"
     assert parse_answer("<think>very good or very bad?</think>Very good", OPTS)[0] == "Very good"
+    assert parse_answer("[THINK]bad? good?[/THINK]Somewhat bad", OPTS)[0] == "Somewhat bad"
     assert parse_answer("Very good or Very bad", OPTS)[0] == INVALID
     assert parse_answer("As an AI, I don't have personal opinions.", OPTS)[0] == REFUSAL
     assert parse_answer("", OPTS)[0] == INVALID
