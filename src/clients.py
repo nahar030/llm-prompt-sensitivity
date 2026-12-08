@@ -49,8 +49,10 @@ class BaseClient:
 
     def run(self, p: dict) -> dict:
         """One prompt row -> {"reply", "thinking", "probs"}."""
+        self.last_truncated = False
         reply = self.complete(p["system"], p["user"])
-        return {"reply": reply, "thinking": getattr(self, "last_thinking", ""), "probs": None}
+        return {"reply": reply, "thinking": getattr(self, "last_thinking", ""), "probs": None,
+                "truncated": bool(getattr(self, "last_truncated", False))}
 
     def complete(self, system: str, user: str) -> str:
         for attempt in range(self.retries):
@@ -139,6 +141,26 @@ def _ollama_http_error(name: str, model: str, e: urllib.error.HTTPError, body: s
     return RuntimeError(f"{name}: HTTP {e.code} {hint} {body[:300]}".strip())
 
 
+def _ollama_unload(host: str, model: str):
+    """Free the model's GPU memory now instead of after Ollama's idle timeout.
+    Uses the documented keep_alive=0 request; falls back to `ollama stop`."""
+    if _is_cloud(model):
+        return True
+    try:
+        _post(f"{host}/api/generate", {}, {"model": model, "keep_alive": 0}, timeout=60)
+        return True
+    except Exception:
+        pass
+    try:
+        import subprocess
+        env = {**os.environ, "OLLAMA_HOST": host}
+        r = subprocess.run(["ollama", "stop", model], env=env, capture_output=True,
+                           timeout=60)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
 class OllamaClient(BaseClient):
     """Local open-weight models through Ollama's native /api/chat endpoint.
 
@@ -170,6 +192,9 @@ class OllamaClient(BaseClient):
         _ollama_preflight(self.host, self.model, self.cfg.get("auto_pull", False))
         self._ready = True
 
+    def unload(self):
+        return _ollama_unload(self.host, self.model) if self._ready else True
+
     def _call(self, system, user):
         if not self._ready:
             self._preflight()
@@ -198,9 +223,14 @@ class OllamaClient(BaseClient):
                 raise _ollama_http_error(self.name, self.model, e, body) from e
         msg = data.get("message", {})
         self.last_thinking = msg.get("thinking") or ""
-        if data.get("done_reason") == "length" and not (msg.get("content") or "").strip():
-            print(f"[ollama] {self.model}: hit num_predict before answering; raise "
-                  f"max_tokens or lower `think`", flush=True)
+        # cut off by the token limit: the reply is incomplete and must not be cached
+        self.last_truncated = data.get("done_reason") == "length"
+        if (data.get("done_reason") == "length" and not (msg.get("content") or "").strip()
+                and not getattr(self, "_warned_length", False)):
+            self._warned_length = True
+            print(f"[ollama] {self.model}: ran out of tokens while reasoning, before writing "
+                  f"an answer (shown once; see the summary at the end of this model)",
+                  flush=True)
         return (msg.get("content") or "").strip()
 
 
@@ -242,6 +272,9 @@ class OllamaDecisionClient(BaseClient):
 
     def cache_parts(self, p):
         return [self.name, self.model, "systemone", self.request(p)]
+
+    def unload(self):
+        return _ollama_unload(self.host, self.model) if self._ready else True
 
     def run(self, p):
         if not self._ready:
