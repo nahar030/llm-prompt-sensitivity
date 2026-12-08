@@ -89,6 +89,17 @@ cards mention Apple Silicon too, so test those three on the GPU machine first.
   `rq3_model_type_test.csv` gives a Mann–Whitney test on per-model CR.
   `fig_model_types.png` plots both.
 
+**Checking that thinking is really off.** After a query run (the pilot is enough), run:
+
+```bash
+python check_thinking.py            # reads outputs/real/, writes thinking_check.csv
+```
+
+It prints one line per generative model with a verdict: `off`, `ON (ignored think:
+false)`, or `reasoning by design` (gpt-oss). The verdict is based on four signals: separate
+reasoning text returned by Ollama, reasoning tags inside the answer, unusually long replies,
+and empty replies (reasoning that used up the token budget). Seconds per call are shown too.
+
 **Reproducibility.** Chat calls use temperature 0 plus a fixed `seed`, so re-runs on the
 same machine should match. Report your Ollama version and each model's tag/digest
 (`ollama list`).
