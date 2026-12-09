@@ -73,7 +73,7 @@ models:
     provider: ollama
     model: qwen3.8:27b                 # local, 18 GB; thinking can be turned off
     think: false
-    max_tokens: 2048                   # headroom in case reasoning is not disabled
+    max_tokens: 4096                   # headroom in case reasoning is not disabled
     enabled: true                      # matched pair with the decision model clef:27b
   - name: glm-4.7-flash
     provider: ollama
@@ -86,13 +86,13 @@ models:
     model: gemma4:26b                  # local, 16-19 GB
     think: false
     enabled: true
+    max_tokens: 4096
   - name: magistral-24b
     provider: ollama
     model: magistral:24b               # local, 14 GB (Mistral AI reasoning model)
     think: false
-    max_tokens: 2048
+    max_tokens: 4096
     enabled: true
-
   - name: nemotron-3.5-lightning-30b
     provider: ollama
     model: nemotron-3.5-lightning:30b  # local, 19-25 GB (NVIDIA, 30B MoE, 3B active)
@@ -103,7 +103,7 @@ models:
     provider: ollama
     model: granite4.2:30b              # local, 18 GB (IBM, dense)
     think: false                       # model supports thinking off
-    max_tokens: 2048
+    max_tokens: 4096
     enabled: true
   - name: muse-glimmer-30b
     provider: ollama
