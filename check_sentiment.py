@@ -15,15 +15,11 @@ then reports:
 
 Usage:
   pip install transformers torch pandas scipy openpyxl
-  python roberta_paraphrase_sentiment.py questions.csv
-  python roberta_paraphrase_sentiment.py questions.xlsx --original Modified \
-      --paraphrases "Paraphrase 1" "Paraphrase 2" "Paraphrase 3" --source-col Source
+  Edit the settings below, then run:  python roberta_paraphrase_sentiment.py
 
-If --paraphrases is not given, every column whose name contains "para" is used.
 Runs on GPU (CUDA), Apple Silicon (MPS) or CPU, whichever is available.
 """
 
-import argparse
 import sys
 from pathlib import Path
 
@@ -32,7 +28,16 @@ import torch
 from scipy.stats import friedmanchisquare, wilcoxon
 from transformers import pipeline
 
+# ---------------- Settings ----------------
+INPUT_FILE = "data/questions.csv"          # .csv or .xlsx
+ORIGINAL_COL = "Modified"             # column with the original question
+PARAPHRASE_COLS = ["Paraphrase Version 1", "Paraphrase Version 2", "Paraphrase Version 3"]              # e.g. ["Paraphrase 1", "Paraphrase 2", "Paraphrase 3"];
+                                      # None = every column whose name contains "para"
+SOURCE_COL = "Modified"               # e.g. "Source" for a per-source breakdown; None = skip
+BATCH_SIZE = 32
+OUT_PREFIX = "roberta_results"        # output files: <prefix>_per_question.csv, <prefix>_summary.csv
 MODEL = "siebert/sentiment-roberta-large-english"
+# -------------------------------------------
 
 
 def load(path):
@@ -62,24 +67,15 @@ def holm(pvals):
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("file")
-    ap.add_argument("--original", default="Modified")
-    ap.add_argument("--paraphrases", nargs="+")
-    ap.add_argument("--source-col", help="optional column to break results down by (e.g. dataset source)")
-    ap.add_argument("--batch-size", type=int, default=32)
-    ap.add_argument("--out", default="roberta_results")
-    a = ap.parse_args()
-
-    df = load(a.file)
-    if a.original not in df.columns:
-        sys.exit(f"Column '{a.original}' not found. Columns: {list(df.columns)}")
-    paras = a.paraphrases or [c for c in df.columns if "para" in str(c).lower()]
+    df = load(INPUT_FILE)
+    if ORIGINAL_COL not in df.columns:
+        sys.exit(f"Column '{ORIGINAL_COL}' not found. Columns: {list(df.columns)}")
+    paras = PARAPHRASE_COLS or [c for c in df.columns if "para" in str(c).lower()]
     if not paras:
-        sys.exit("No paraphrase columns found; pass them with --paraphrases.")
-    versions = [a.original] + paras
+        sys.exit("No paraphrase columns found; set PARAPHRASE_COLS.")
+    versions = [ORIGINAL_COL] + paras
     df = df.dropna(subset=versions).reset_index(drop=True)
-    print(f"Original: {a.original}\nParaphrases: {paras}\nQuestions: {len(df)}\n")
+    print(f"Original: {ORIGINAL_COL}\nParaphrases: {paras}\nQuestions: {len(df)}\n")
 
     clf = pipeline("sentiment-analysis", model=MODEL, device=device(),
                    top_k=None, truncation=True)
@@ -87,19 +83,19 @@ def main():
     out = df.copy()
     for col in versions:
         texts = df[col].astype(str).tolist()
-        preds = clf(texts, batch_size=a.batch_size)
+        preds = clf(texts, batch_size=BATCH_SIZE)
         p_pos = [next(d["score"] for d in pr if d["label"].upper() == "POSITIVE") for pr in preds]
         out[f"{col}__p_positive"] = p_pos
         out[f"{col}__score"] = [2 * p - 1 for p in p_pos]  # P(pos) - P(neg)
         out[f"{col}__label"] = ["positive" if p >= 0.5 else "negative" for p in p_pos]
-    orig = out[f"{a.original}__score"]
+    orig = out[f"{ORIGINAL_COL}__score"]
     for col in paras:
         out[f"{col}__shift"] = out[f"{col}__score"] - orig
-        out[f"{col}__label_flipped"] = out[f"{col}__label"] != out[f"{a.original}__label"]
+        out[f"{col}__label_flipped"] = out[f"{col}__label"] != out[f"{ORIGINAL_COL}__label"]
 
     def summarize(sub, group="all"):
         rows = []
-        oc = sub[f"{a.original}__score"]
+        oc = sub[f"{ORIGINAL_COL}__score"]
         for col in paras:
             pc, sh = sub[f"{col}__score"], sub[f"{col}__shift"]
             p = wilcoxon(pc, oc).pvalue if (sh != 0).any() else float("nan")
@@ -114,8 +110,8 @@ def main():
         return rows
 
     rows = summarize(out)
-    if a.source_col and a.source_col in out.columns:
-        for g, sub in out.groupby(a.source_col):
+    if SOURCE_COL and SOURCE_COL in out.columns:
+        for g, sub in out.groupby(SOURCE_COL):
             if len(sub) >= 5:
                 rows += summarize(sub, str(g))
     summary = pd.DataFrame(rows)
@@ -125,14 +121,14 @@ def main():
 
     fr = friedmanchisquare(*[out[f"{c}__score"] for c in versions])
 
-    out.to_csv(f"{a.out}_per_question.csv", index=False)
-    summary.to_csv(f"{a.out}_summary.csv", index=False)
+    out.to_csv(f"{OUT_PREFIX}_per_question.csv", index=False)
+    summary.to_csv(f"{OUT_PREFIX}_summary.csv", index=False)
 
     pd.set_option("display.width", 220)
     print(summary.round(4).to_string(index=False))
     print(f"\nFriedman test across {len(versions)} versions: "
           f"chi2 = {fr.statistic:.3f}, p = {fr.pvalue:.4g}")
-    print(f"\nSaved: {a.out}_per_question.csv, {a.out}_summary.csv")
+    print(f"\nSaved: {OUT_PREFIX}_per_question.csv, {OUT_PREFIX}_summary.csv")
 
 
 if __name__ == "__main__":
