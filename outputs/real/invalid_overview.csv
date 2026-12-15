@@ -1,0 +1,9 @@
+model,answers,invalid %,refusal %,no match %,ambiguous %,refusals as share of invalid %
+gemma4-26b,2399,16.38,10.84,4.67,0.88,66.0
+granite4.2-30b,2399,1.96,0.25,0.63,1.08,13.0
+magistral-24b,2397,0.83,0.0,0.75,0.08,0.0
+glm-4.7-flash,2400,0.42,0.0,0.42,0.0,0.0
+nemotron-3.5-lightning-30b,2400,0.33,0.0,0.33,0.0,0.0
+qwen3.8-27b,2399,0.25,0.0,0.25,0.0,0.0
+gpt-oss-20b,2400,0.21,0.0,0.21,0.0,0.0
+muse-glimmer-30b,2400,0.17,0.0,0.12,0.04,0.0
